@@ -28,11 +28,11 @@ news_text = "\n".join(headlines) if headlines else "No major headlines found tod
 
 client = genai.Client(api_key=GEMINI_API_KEY)
 prompt = f"""
-You are a concise AI news analyst. Based on today's headlines below, write a crisp Daily AI Briefing email.
+You are a concise AI news analyst. Based on today's headlines below, write a crisp Daily AI Briefing email in clean HTML format (no markdown, no asterisks, no ```html fences).
 Include:
-1. A 2-sentence "Big Picture" summary.
-2. Top 5 stories (bullet points with a 1-2 sentence takeaway and the source link).
-3. One "Why It Matters" line at the end.
+- An <h3>Big Picture</h3> heading followed by a 2-sentence summary in a <p> tag.
+- An <h3>Top Stories</h3> heading followed by a <ul> list of the top 5 stories. Each <li> should have a <strong>short headline</strong>, a 1-2 sentence takeaway, and a neat clickable <a href="URL">source link</a>.
+- An <h3>Why It Matters</h3> heading followed by one takeaway sentence in a <p> tag.
 
 Headlines:
 {news_text}
@@ -50,8 +50,7 @@ msg["Subject"] = f"Daily AI Briefing — {today}"
 msg["From"] = SENDER_EMAIL
 receivers = [email.strip() for email in RECEIVER_EMAIL.split(",") if email.strip()]
 msg["To"] = ", ".join(receivers)
-msg.set_content(briefing_body)
-
+msg.add_alternative(briefing_body, subtype="html")
 with smtplib.SMTP_SSL("smtp.gmail.com", 465) as smtp:
     smtp.login(SENDER_EMAIL, EMAIL_APP_PASSWORD)
     smtp.send_message(msg)
