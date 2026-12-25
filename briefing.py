@@ -1,0 +1,58 @@
+import os
+import smtplib
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime
+from email.message import EmailMessage
+from google import genai
+
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+SENDER_EMAIL = os.environ["SENDER_EMAIL"]
+EMAIL_APP_PASSWORD = os.environ["EMAIL_APP_PASSWORD"]
+RECEIVER_EMAIL = os.environ["RECEIVER_EMAIL"]
+
+RSS_URL = "https://news.google.com/rss/search?q=artificial+intelligence+OR+AI+when:1d&hl=en-US&gl=US&ceid=US:en"
+req = urllib.request.Request(RSS_URL, headers={"User-Agent": "Mozilla/5.0"})
+with urllib.request.urlopen(req) as resp:
+    xml_data = resp.read()
+
+root = ET.fromstring(xml_data)
+headlines = []
+for item in root.findall("./channel/item")[:12]:
+    title = item.findtext("title", "")
+    link = item.findtext("link", "")
+    if title:
+        headlines.append(f"- {title} ({link})")
+
+news_text = "\n".join(headlines) if headlines else "No major headlines found today."
+
+client = genai.Client(api_key=GEMINI_API_KEY)
+prompt = f"""
+You are a concise AI news analyst. Based on today's headlines below, write a crisp Daily AI Briefing email.
+Include:
+1. A 2-sentence "Big Picture" summary.
+2. Top 5 stories (bullet points with a 1-2 sentence takeaway and the source link).
+3. One "Why It Matters" line at the end.
+
+Headlines:
+{news_text}
+"""
+
+response = client.models.generate_content(
+    model="gemini-2.5-flash",
+    contents=prompt,
+)
+briefing_body = response.text
+
+today = datetime.now().strftime("%B %d, %Y")
+msg = EmailMessage()
+msg["Subject"] = f"Daily AI Briefing — {today}"
+msg["From"] = SENDER_EMAIL
+msg["To"] = RECEIVER_EMAIL
+msg.set_content(briefing_body)
+
+with smtplib.SMTP_SSL("smtp.gmail.com", 465) as smtp:
+    smtp.login(SENDER_EMAIL, EMAIL_APP_PASSWORD)
+    smtp.send_message(msg)
+
+print("Daily AI Briefing sent successfully!")
