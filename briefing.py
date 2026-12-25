@@ -48,7 +48,8 @@ today = datetime.now().strftime("%B %d, %Y")
 msg = EmailMessage()
 msg["Subject"] = f"Daily AI Briefing — {today}"
 msg["From"] = SENDER_EMAIL
-msg["To"] = RECEIVER_EMAIL
+receivers = [email.strip() for email in RECEIVER_EMAIL.split(",") if email.strip()]
+msg["To"] = ", ".join(receivers)
 msg.set_content(briefing_body)
 
 with smtplib.SMTP_SSL("smtp.gmail.com", 465) as smtp:
