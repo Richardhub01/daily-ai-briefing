@@ -5,6 +5,8 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 from email.message import EmailMessage
 from google import genai
+from google.genai import errors, types
+
 
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 SENDER_EMAIL = os.environ["SENDER_EMAIL"]
@@ -26,7 +28,16 @@ for item in root.findall("./channel/item")[:12]:
 
 news_text = "\n".join(headlines) if headlines else "No major headlines found today."
 
-client = genai.Client(api_key=GEMINI_API_KEY)
+client = genai.Client(
+    api_key=GEMINI_API_KEY,
+    http_options=types.HttpOptions(
+        retry_options=types.HttpRetryOptions(
+            attempts=4,
+            initial_delay=1.0,
+            max_delay=20.0,
+        )
+    ),
+)
 prompt = f"""
 You are a concise AI news analyst. Based on today's headlines below, write a crisp Daily AI Briefing email in clean HTML format (no markdown, no asterisks, no ```html fences).
 Include:
@@ -38,11 +49,31 @@ Headlines:
 {news_text}
 """
 
-response = client.models.generate_content(
-    model="gemini-3.5-flash-lite",
-    contents=prompt,
-)
-briefing_body = response.text
+MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
+
+briefing_body = None
+for model in MODELS:
+    try:
+        response = client.models.generate_content(
+            model=model,
+            contents=prompt,
+        )
+        briefing_body = response.text
+        break
+    except errors.APIError as e:
+        if e.code in (429, 503):
+            print(f"[WARN] {model} returned {e.code}; trying fallback...")
+            continue
+        raise
+
+if not briefing_body:
+    print("[WARN] All Gemini models unavailable; sending raw headlines fallback.")
+    items_html = "".join(f"<li>{line.lstrip('- ')}</li>" for line in headlines) or "<li>No major headlines found today.</li>"
+    briefing_body = f"""
+    <h3>AI Summary Temporarily Unavailable</h3>
+    <p>Gemini was experiencing high demand today, so here are the raw headlines instead:</p>
+    <ul>{items_html}</ul>
+    """
 
 today = datetime.now().strftime("%B %d, %Y")
 msg = EmailMessage()
